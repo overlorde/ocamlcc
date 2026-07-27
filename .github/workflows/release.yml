@@ -42,7 +42,7 @@ jobs:
           node -e '
             const m = require("./compiler.js");
             const out = m.ocamlcc_compile("int main() { int x = 5; return 0; }");
-            if (!out.includes("=== Typecheck ===") || !out.includes("ok"))
+            if (!out.startsWith("OK\n") || !out.includes("=== Typecheck ==="))
               { console.error(out); process.exit(1); }
             console.log("bundle ok");
           '
