@@ -1,0 +1,57 @@
+name: Release playground
+
+# Mirrors compiler_experiment's release flow: nothing ships on branch pushes,
+# only on a deliberate playground-v* tag. The site repo pins one of these tags
+# and downloads compiler.js from the release it created.
+
+on:
+  push:
+    tags: ["playground-v*"]
+
+permissions:
+  contents: write   # gh release create
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "4.14"
+
+      - name: Install deps
+        run: opam install -y dune menhir js_of_ocaml js_of_ocaml-compiler
+
+      # No test suite yet, so the gate is: CLI runs clean on the demo program,
+      # and the js bundle answers a compile call under node. No green, no
+      # release.
+      - name: Build and smoke-test CLI
+        run: |
+          opam exec -- dune build
+          opam exec -- dune exec bin/main.exe examples/demo.cc
+
+      - name: Build wasm/js bundle
+        run: |
+          opam exec -- dune build --profile release web/web_main.bc.js
+          cp _build/default/web/web_main.bc.js compiler.js
+
+      - name: Smoke-test bundle
+        run: |
+          node -e '
+            const m = require("./compiler.js");
+            const out = m.ocamlcc_compile("int main() { int x = 5; return 0; }");
+            if (!out.includes("=== Typecheck ===") || !out.includes("ok"))
+              { console.error(out); process.exit(1); }
+            console.log("bundle ok");
+          '
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            compiler.js \
+            --title "$GITHUB_REF_NAME" \
+            --notes "ocamlcc js_of_ocaml build from ${GITHUB_SHA::7}. Demo + bundle smoke tests green."

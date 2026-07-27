@@ -1,0 +1,6 @@
+; Browser build. `dune build web/web_main.bc.js` produces the self-contained
+; compiler.js the playground page loads; nothing here is linked into the CLI.
+(executable
+ (name web_main)
+ (modes js)
+ (libraries ocamlcc js_of_ocaml))
